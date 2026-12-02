@@ -8,6 +8,9 @@ require_once __DIR__ . '/../services/catalog_service.php';
 
 requireAdmin();
 
+$flash = $_SESSION['grade_flash'] ?? null;
+unset($_SESSION['grade_flash']);
+
 $pageTitle = 'Grade Management';
 $activePage = 'grades';
 
@@ -35,6 +38,18 @@ try {
 require __DIR__ . '/../includes/header.php';
 require __DIR__ . '/../includes/sidebar.php';
 ?>
+
+<?php if ($flash !== null): ?>
+
+    <div class="alert <?= $flash['success']
+        ? 'alert-success'
+        : 'alert-danger' ?>">
+
+        <?= e($flash['message']) ?>
+
+    </div>
+
+<?php endif; ?>
 
 <?php if ($error !== null): ?>
 
@@ -75,6 +90,14 @@ $filters = [
     'method' => 'reload'
 ];
 
+$returnQuery = http_build_query(
+    array_merge($filters, ['page' => $page])
+);
+
+$saveUrl = url('/grades/save.php') . '?' . $returnQuery;
+
+$deleteUrl = url('/grades/delete.php') . '?' . $returnQuery;
+
 function gradePageUrl(array $filters, int $page): string
 {
     $filters['page'] = $page;
@@ -103,6 +126,80 @@ function gradePageUrl(array $filters, int $page): string
 <div class="alert alert-light border">
     Communication Mode: <strong>Full-Page Reload</strong>
 </div>
+
+
+<div class="card shadow-sm mb-3">
+    <div class="card-header bg-white fw-semibold">
+        Add Grade
+    </div>
+
+    <div class="card-body">
+        <form method="POST"
+              id="add-grade-form"
+              action="<?= e($saveUrl) ?>">
+
+            <input type="hidden" name="action" value="create">
+
+            <input type="hidden"
+                   name="csrf_token"
+                   value="<?= e(csrfToken()) ?>">
+
+            <div class="row g-3 align-items-end">
+
+                <div class="col-md-4">
+                    <label class="form-label">Student ID</label>
+
+                    <input type="text"
+                           name="student_id"
+                           class="form-control"
+                           maxlength="20"
+                           required>
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label">Subject</label>
+
+                    <select name="subject_id"
+                            class="form-select"
+                            required>
+
+                        <option value="">Select subject</option>
+
+                        <?php foreach ($subjects as $subject): ?>
+
+                            <option value="<?= $subject['subject_id'] ?>">
+                                <?= e($subject['subject_name']) ?>
+                            </option>
+
+                        <?php endforeach; ?>
+
+                    </select>
+                </div>
+
+                <div class="col-md-2">
+                    <label class="form-label">Score</label>
+
+                    <input type="number"
+                           name="score"
+                           class="form-control"
+                           min="0"
+                           max="10"
+                           step="0.01"
+                           required>
+                </div>
+
+                <div class="col-md-2">
+                    <button type="submit"
+                            class="btn btn-primary w-100">
+                        Add Grade
+                    </button>
+                </div>
+
+            </div>
+        </form>
+    </div>
+</div>
+
 
 <div class="card shadow-sm mb-3">
     <div class="card-body">
@@ -302,6 +399,7 @@ function gradePageUrl(array $filters, int $page): string
                     <th>Subject</th>
                     <th>Score</th>
                     <th>Status</th>
+                    <th>Actions</th>
                 </tr>
             </thead>
 
@@ -310,7 +408,7 @@ function gradePageUrl(array $filters, int $page): string
                 <?php if (empty($grades)): ?>
 
                     <tr>
-                        <td colspan="7"
+                        <td colspan="8"
                             class="text-center text-muted py-4">
                             No grades found.
                         </td>
@@ -340,6 +438,51 @@ function gradePageUrl(array $filters, int $page): string
                                     <?= e($grade['status']) ?>
 
                                 </span>
+                            </td>
+
+                            <td>
+                                <form method="POST"
+                                    class="grade-row-form d-flex gap-2 align-items-center"
+                                    action="<?= e($saveUrl) ?>">
+
+                                    <input type="hidden" name="action" value="update">
+
+                                    <input type="hidden"
+                                        name="csrf_token"
+                                        value="<?= e(csrfToken()) ?>">
+
+                                    <input type="hidden"
+                                        name="student_id"
+                                        value="<?= e($grade['student_id']) ?>">
+
+                                    <input type="hidden"
+                                        name="subject_id"
+                                        value="<?= $grade['subject_id'] ?>">
+
+                                    <input type="number"
+                                        name="score"
+                                        class="form-control form-control-sm"
+                                        style="width: 85px"
+                                        min="0"
+                                        max="10"
+                                        step="0.01"
+                                        value="<?= number_format($grade['score'], 2, '.', '') ?>"
+                                        required>
+
+                                    <button type="submit"
+                                            class="btn btn-primary btn-sm">
+                                        Update
+                                    </button>
+
+                                    <button type="submit"
+                                            class="btn btn-outline-danger btn-sm"
+                                            formaction="<?= e($deleteUrl) ?>"
+                                            formnovalidate
+                                            onclick="return confirm('Delete this grade?')">
+                                        Delete
+                                    </button>
+
+                                </form>
                             </td>
                         </tr>
 
