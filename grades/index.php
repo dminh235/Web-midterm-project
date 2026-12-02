@@ -1,0 +1,403 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../services/grade_service.php';
+require_once __DIR__ . '/../services/catalog_service.php';
+
+requireAdmin();
+
+$pageTitle = 'Grade Management';
+$activePage = 'grades';
+
+$error = null;
+
+try {
+    $pdo = db();
+
+    $result = listGrades($pdo, $_GET);
+
+    $majors = listCatalog($pdo, 'majors')['data'];
+    $classes = listCatalog($pdo, 'classes')['data'];
+    $subjects = listCatalog($pdo, 'subjects')['data'];
+
+} catch (InvalidArgumentException $exception) {
+    http_response_code(400);
+    $error = $exception->getMessage();
+
+} catch (Throwable $exception) {
+    http_response_code(500);
+    error_log($exception->getMessage());
+    $error = 'Unable to load grades.';
+}
+
+require __DIR__ . '/../includes/header.php';
+require __DIR__ . '/../includes/sidebar.php';
+?>
+
+<?php if ($error !== null): ?>
+
+    <div class="alert alert-danger">
+        <?= e($error) ?>
+    </div>
+
+    <a href="<?= e(url('/grades/index.php')) ?>"
+       class="btn btn-primary">
+        Back to Grades
+    </a>
+
+<?php else: ?>
+
+<?php
+$grades = $result['data'];
+$pagination = $result['pagination'];
+
+$page = $pagination['page'];
+$totalPages = $pagination['total_pages'];
+$pageSize = $pagination['page_size'];
+
+$search = trim($_GET['search'] ?? '');
+$majorId = $_GET['major_id'] ?? '';
+$classId = $_GET['class_id'] ?? '';
+$subjectId = $_GET['subject_id'] ?? '';
+$sort = $_GET['sort'] ?? 'student_id';
+$order = $_GET['order'] ?? 'asc';
+
+$filters = [
+    'search' => $search,
+    'major_id' => $majorId,
+    'class_id' => $classId,
+    'subject_id' => $subjectId,
+    'sort' => $sort,
+    'order' => $order,
+    'page_size' => $pageSize,
+    'method' => 'reload'
+];
+
+function gradePageUrl(array $filters, int $page): string
+{
+    $filters['page'] = $page;
+
+    return url('/grades/index.php')
+        . '?' . http_build_query($filters);
+}
+?>
+
+<div class="d-flex justify-content-between
+            align-items-center mb-3">
+
+    <div>
+        <h2 class="h4 mb-1">Student Grades</h2>
+        <p class="text-muted mb-0">
+            View and manage student grades.
+        </p>
+    </div>
+
+    <a href="<?= e(gradePageUrl($filters, $page)) ?>"
+       class="btn btn-outline-primary">
+        Refresh Data
+    </a>
+</div>
+
+<div class="alert alert-light border">
+    Communication Mode: <strong>Full-Page Reload</strong>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body">
+
+        <form method="GET"
+              id="grade-filter"
+              action="<?= e(url('/grades/index.php')) ?>">
+
+            <input type="hidden" name="method" value="reload">
+            <input type="hidden" name="page" value="1">
+
+            <div class="row g-3">
+
+                <div class="col-md-6 col-lg-3">
+                    <label for="search" class="form-label">
+                        Search
+                    </label>
+
+                    <input type="text"
+                           class="form-control"
+                           id="search"
+                           name="search"
+                           maxlength="120"
+                           placeholder="Student ID or name"
+                           value="<?= e($search) ?>">
+                </div>
+
+                <?php
+                $catalogFilters = [
+                    ['major_id', 'Major', $majors,
+                        'major_name', $majorId],
+                    ['class_id', 'Class', $classes,
+                        'class_code', $classId],
+                    ['subject_id', 'Subject', $subjects,
+                        'subject_name', $subjectId]
+                ];
+                ?>
+
+                <?php foreach ($catalogFilters as $filter): ?>
+
+                    <?php
+                    [$key, $label, $items, $nameKey, $selected]
+                        = $filter;
+                    ?>
+
+                    <div class="col-md-6 col-lg-3">
+                        <label for="<?= e($key) ?>"
+                               class="form-label">
+                            <?= e($label) ?>
+                        </label>
+
+                        <select class="form-select"
+                                id="<?= e($key) ?>"
+                                name="<?= e($key) ?>">
+
+                            <option value="">
+                                All <?= e($label) ?>s
+                            </option>
+
+                            <?php foreach ($items as $item): ?>
+
+                                <option
+                                    value="<?= e((string) $item[$key]) ?>"
+                                    <?= (string) $selected ===
+                                        (string) $item[$key]
+                                        ? 'selected' : '' ?>>
+
+                                    <?= e($item[$nameKey]) ?>
+
+                                </option>
+
+                            <?php endforeach; ?>
+
+                        </select>
+                    </div>
+
+                <?php endforeach; ?>
+
+                <div class="col-md-4">
+                    <label for="sort" class="form-label">
+                        Sort by
+                    </label>
+
+                    <select class="form-select"
+                            id="sort" name="sort">
+
+                        <?php
+                        $sortOptions = [
+                            'student_id' => 'Student ID',
+                            'full_name' => 'Full Name',
+                            'major_code' => 'Major',
+                            'class_code' => 'Class',
+                            'subject_code' => 'Subject',
+                            'score' => 'Score'
+                        ];
+                        ?>
+
+                        <?php foreach ($sortOptions as $key => $label): ?>
+
+                            <option value="<?= e($key) ?>"
+                                <?= $sort === $key
+                                    ? 'selected' : '' ?>>
+
+                                <?= e($label) ?>
+
+                            </option>
+
+                        <?php endforeach; ?>
+
+                    </select>
+                </div>
+
+                <div class="col-md-4">
+                    <label for="order" class="form-label">
+                        Order
+                    </label>
+
+                    <select class="form-select"
+                            id="order" name="order">
+
+                        <option value="asc"
+                            <?= $order === 'asc'
+                                ? 'selected' : '' ?>>
+                            Ascending
+                        </option>
+
+                        <option value="desc"
+                            <?= $order === 'desc'
+                                ? 'selected' : '' ?>>
+                            Descending
+                        </option>
+
+                    </select>
+                </div>
+
+                <div class="col-md-4">
+                    <label for="page_size" class="form-label">
+                        Rows per page
+                    </label>
+
+                    <select class="form-select"
+                            id="page_size" name="page_size">
+
+                        <?php foreach ([10, 20, 50, 100] as $size): ?>
+
+                            <option value="<?= $size ?>"
+                                <?= $pageSize === $size
+                                    ? 'selected' : '' ?>>
+
+                                <?= $size ?>
+
+                            </option>
+
+                        <?php endforeach; ?>
+
+                    </select>
+                </div>
+
+                <div class="col-12">
+                    <button type="submit"
+                            class="btn btn-primary">
+                        Search
+                    </button>
+
+                    <a href="<?= e(url('/grades/index.php?method=reload')) ?>"
+                       class="btn btn-outline-secondary">
+                        Reset
+                    </a>
+                </div>
+
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card shadow-sm"
+     id="grade-list"
+     data-version="<?= e($result['version']) ?>">
+
+    <div class="card-header bg-white">
+        Total records:
+        <strong id="total-records">
+            <?= $pagination['total_items'] ?>
+        </strong>
+    </div>
+
+    <div class="table-responsive">
+
+        <table class="table table-hover align-middle mb-0">
+
+            <thead class="table-light">
+                <tr>
+                    <th>Student ID</th>
+                    <th>Full Name</th>
+                    <th>Major</th>
+                    <th>Class</th>
+                    <th>Subject</th>
+                    <th>Score</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+
+            <tbody id="grade-table-body">
+
+                <?php if (empty($grades)): ?>
+
+                    <tr>
+                        <td colspan="7"
+                            class="text-center text-muted py-4">
+                            No grades found.
+                        </td>
+                    </tr>
+
+                <?php else: ?>
+
+                    <?php foreach ($grades as $grade): ?>
+
+                        <tr>
+                            <td><?= e($grade['student_id']) ?></td>
+                            <td><?= e($grade['full_name']) ?></td>
+                            <td><?= e($grade['major_code']) ?></td>
+                            <td><?= e($grade['class_code']) ?></td>
+                            <td><?= e($grade['subject_name']) ?></td>
+
+                            <td>
+                                <?= number_format($grade['score'], 2) ?>
+                            </td>
+
+                            <td>
+                                <span class="badge
+                                    <?= $grade['status'] === 'Passed'
+                                        ? 'text-bg-success'
+                                        : 'text-bg-danger' ?>">
+
+                                    <?= e($grade['status']) ?>
+
+                                </span>
+                            </td>
+                        </tr>
+
+                    <?php endforeach; ?>
+
+                <?php endif; ?>
+
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card-footer bg-white
+                d-flex flex-wrap justify-content-between
+                align-items-center gap-2"
+         id="grade-pagination">
+
+        <span class="text-muted">
+            Page <?= $page ?> of <?= max(1, $totalPages) ?>
+        </span>
+
+        <div class="btn-group">
+
+            <?php if ($page > 1): ?>
+
+                <a class="btn btn-outline-primary"
+                   href="<?= e(gradePageUrl($filters, $page - 1)) ?>">
+                    Previous
+                </a>
+
+            <?php else: ?>
+
+                <button class="btn btn-outline-secondary"
+                        disabled>
+                    Previous
+                </button>
+
+            <?php endif; ?>
+
+            <?php if ($page < $totalPages): ?>
+
+                <a class="btn btn-outline-primary"
+                   href="<?= e(gradePageUrl($filters, $page + 1)) ?>">
+                    Next
+                </a>
+
+            <?php else: ?>
+
+                <button class="btn btn-outline-secondary"
+                        disabled>
+                    Next
+                </button>
+
+            <?php endif; ?>
+
+        </div>
+    </div>
+</div>
+
+<?php endif; ?>
+
+<?php require __DIR__ . '/../includes/footer.php'; ?>
