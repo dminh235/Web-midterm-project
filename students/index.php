@@ -114,6 +114,23 @@ $students = $result['items'];
 $pagination = $result['pagination'];
 $filters = $result['filters'];
 $token = csrfToken();
+$dataVersion = (string) currentVersion($pdo);
+
+$modeLabels = [
+    'reload'  => 'Full-Page Reload',
+    'ajax'    => 'AJAX Fetch',
+    'polling' => 'Long Polling',
+];
+
+$clientConfig = [
+    'method'         => $method,
+    'studentsApiUrl' => url('/api/students.php'),
+    'pollApiUrl'     => url('/api/poll.php'),
+    'pageUrl'        => url('/students/index.php'),
+    'csrfToken'      => $token,
+    'initialVersion' => $dataVersion,
+    'filters'        => $filters,
+];
 
 $pageTitle = 'Students';
 $activePage = 'students';
@@ -135,21 +152,39 @@ require_once __DIR__ . '/../includes/mode_switch.php';
 <div class="card border shadow-sm mb-3">
     <div class="card-header bg-white py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div>
-            <h2 class="h6 mb-0 fw-bold text-dark">Student Directory</h2>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <h2 class="h6 mb-0 fw-bold text-dark">Student Directory</h2>
+                <span class="badge bg-light text-dark border"><?= e($modeLabels[$method]) ?></span>
+                <span id="data-version-badge" class="badge bg-secondary-subtle text-secondary border" title="Current dataset version">
+                    v<?= e($dataVersion) ?>
+                </span>
+                <?php if ($method === 'polling'): ?>
+                    <span id="polling-status-badge" class="badge rounded-pill bg-success-subtle text-success border border-success-subtle">
+                        ● Connecting...
+                    </span>
+                <?php endif; ?>
+            </div>
             <small class="text-muted">Manage student records, class assignments, and academic GPA overview</small>
         </div>
-        <button type="button"
-                id="btn-open-create-student"
-                class="btn btn-edu-primary btn-sm"
-                data-bs-toggle="modal"
-                data-bs-target="#createStudentModal">
-            + Add Student
-        </button>
+        <div class="d-flex align-items-center gap-2">
+            <?php if ($method !== 'reload'): ?>
+                <button type="button" id="btn-refresh-students" class="btn btn-outline-secondary btn-sm">
+                    Refresh
+                </button>
+            <?php endif; ?>
+            <button type="button"
+                    id="btn-open-create-student"
+                    class="btn btn-edu-primary btn-sm"
+                    data-bs-toggle="modal"
+                    data-bs-target="#createStudentModal">
+                + Add Student
+            </button>
+        </div>
     </div>
 
     <div class="card-body border-bottom bg-light bg-opacity-50">
         <form id="student-filter-form" method="GET" action="<?= e(url('/students/index.php')) ?>" class="row g-2 align-items-end">
-            <input type="hidden" name="method" value="<?= e($method) ?>">
+            <input type="hidden" id="filter-method" name="method" value="<?= e($method) ?>">
 
             <div class="col-12 col-md-4 col-lg-3">
                 <label for="filter-search" class="form-label small fw-semibold mb-1">Search</label>
@@ -222,7 +257,7 @@ require_once __DIR__ . '/../includes/mode_switch.php';
 
             <div class="col-8 col-md-3 col-lg-1 d-flex gap-1">
                 <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Apply</button>
-                <a href="<?= e(url('/students/index.php?method=' . urlencode($method))) ?>" class="btn btn-outline-secondary btn-sm">Reset</a>
+                <a id="btn-reset-filters" href="<?= e(url('/students/index.php?method=' . urlencode($method))) ?>" class="btn btn-outline-secondary btn-sm">Reset</a>
             </div>
         </form>
     </div>
@@ -275,7 +310,7 @@ require_once __DIR__ . '/../includes/mode_switch.php';
                             </td>
                             <td class="text-end text-nowrap">
                                 <button type="button"
-                                        class="btn btn-outline-primary btn-sm btn-edit-student"
+                                        class="btn btn-outline-primary btn-sm btn-edit-student me-1"
                                         data-bs-toggle="modal"
                                         data-bs-target="#editStudentModal"
                                         data-student-id="<?= e($student['student_id']) ?>"
@@ -317,7 +352,7 @@ require_once __DIR__ . '/../includes/mode_switch.php';
             <?php if ($totalPages > 1): ?>
                 <ul class="pagination pagination-sm mb-0">
                     <li class="page-item <?= $currentPage <= 1 ? 'disabled' : '' ?>">
-                        <a class="page-link" href="<?= e(buildStudentsPageUrl($method, $filters, ['page' => max(1, $currentPage - 1)])) ?>">Previous</a>
+                        <a class="page-link" href="<?= e(buildStudentsPageUrl($method, $filters, ['page' => max(1, $currentPage - 1)])) ?>" data-page="<?= e((string) max(1, $currentPage - 1)) ?>">Previous</a>
                     </li>
                     <?php
                     $startPage = max(1, $currentPage - 2);
@@ -325,11 +360,11 @@ require_once __DIR__ . '/../includes/mode_switch.php';
                     for ($p = $startPage; $p <= $endPage; $p++):
                     ?>
                         <li class="page-item <?= $p === $currentPage ? 'active' : '' ?>">
-                            <a class="page-link" href="<?= e(buildStudentsPageUrl($method, $filters, ['page' => $p])) ?>"><?= e((string) $p) ?></a>
+                            <a class="page-link" href="<?= e(buildStudentsPageUrl($method, $filters, ['page' => $p])) ?>" data-page="<?= e((string) $p) ?>"><?= e((string) $p) ?></a>
                         </li>
                     <?php endfor; ?>
                     <li class="page-item <?= $currentPage >= $totalPages ? 'disabled' : '' ?>">
-                        <a class="page-link" href="<?= e(buildStudentsPageUrl($method, $filters, ['page' => min($totalPages, $currentPage + 1)])) ?>">Next</a>
+                        <a class="page-link" href="<?= e(buildStudentsPageUrl($method, $filters, ['page' => min($totalPages, $currentPage + 1)])) ?>" data-page="<?= e((string) min($totalPages, $currentPage + 1)) ?>">Next</a>
                     </li>
                 </ul>
             <?php endif; ?>
@@ -490,32 +525,8 @@ require_once __DIR__ . '/../includes/mode_switch.php';
 </div>
 
 <script>
-document.addEventListener('DOMContentLoaded', function () {
-    const editModal = document.getElementById('editStudentModal');
-    if (editModal) {
-        editModal.addEventListener('show.bs.modal', function (event) {
-            const button = event.relatedTarget;
-            if (!button) return;
-            document.getElementById('edit-student-id-hidden').value = button.getAttribute('data-student-id') || '';
-            document.getElementById('edit-student-id-display').value = button.getAttribute('data-student-id') || '';
-            document.getElementById('edit-full-name').value = button.getAttribute('data-full-name') || '';
-            document.getElementById('edit-email').value = button.getAttribute('data-email') || '';
-            document.getElementById('edit-class-id').value = button.getAttribute('data-class-id') || '';
-        });
-    }
-
-    const deleteModal = document.getElementById('deleteStudentModal');
-    if (deleteModal) {
-        deleteModal.addEventListener('show.bs.modal', function (event) {
-            const button = event.relatedTarget;
-            if (!button) return;
-            const id = button.getAttribute('data-student-id') || '';
-            const name = button.getAttribute('data-full-name') || '';
-            document.getElementById('delete-student-id-hidden').value = id;
-            document.getElementById('delete-student-label').textContent = id + ' (' + name + ')';
-        });
-    }
-});
+window.STUDENTS_PAGE_CONFIG = <?= json_encode($clientConfig, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
 </script>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<script src="<?= e(url('/assets/js/students.js')) ?>"></script>
