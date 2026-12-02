@@ -1,0 +1,23 @@
+#students-page { container: student-grid / inline-size; min-width: 0; }
+#students-table td { overflow-wrap: anywhere; }
+#students-table td:last-child .btn { margin: .1rem 0; }
+#students-pagination .pagination { flex-wrap: wrap; }
+@container student-grid (max-width: 740px) {
+    #students-page .table-responsive { overflow-x: visible; }
+    #students-table, #students-table tbody, #students-table tr { display: block; width: 100%; }
+    #students-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    #students-table tbody { padding: .65rem; }
+    #students-table tbody tr { border: 1px solid var(--edu-border); border-radius: .5rem; margin-bottom: .65rem; overflow: hidden; }
+    #students-table tbody tr:last-child { margin-bottom: 0; }
+    #students-table tbody td:not([colspan]) { display: grid; grid-template-columns: minmax(5.5rem,36%) minmax(0,1fr); gap: .5rem; align-items: center; padding: .45rem .65rem; text-align: left !important; white-space: normal !important; }
+    #students-table td:not([colspan])::before { font-size: .85rem; font-weight: 600; color: var(--edu-muted); }
+    #students-table td:nth-child(1):not([colspan])::before { content: 'Student ID'; }
+    #students-table td:nth-child(2):not([colspan])::before { content: 'Full Name'; }
+    #students-table td:nth-child(3):not([colspan])::before { content: 'Email'; }
+    #students-table td:nth-child(4):not([colspan])::before { content: 'Class'; }
+    #students-table td:nth-child(5):not([colspan])::before { content: 'Major'; }
+    #students-table td:last-child:not([colspan]) { display: block; border-bottom: 0; }
+    #students-table td:last-child:not([colspan])::before { content: 'Actions'; display: block; margin-bottom: .25rem; }
+    #students-table td[colspan] { display: block; width: 100%; }
+    #students-table .btn { min-height: 36px; }
+}

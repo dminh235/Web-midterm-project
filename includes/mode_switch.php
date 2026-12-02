@@ -22,7 +22,7 @@ $initialStatusClass = ($currentMethod === 'polling') ? 'edu-status-waiting' : 'e
                 <?php foreach ($modes as $modeKey => $modeLabel): ?>
                     <?php $active = ($currentMethod === $modeKey); ?>
                     <button type="button"
-                            class="btn <?= $active ? 'btn-edu-primary active' : 'btn-outline-primary' ?>"
+                            class="btn <?= $active ? 'btn-primary active' : 'btn-outline-primary' ?>"
                             data-mode="<?= e($modeKey) ?>"
                             aria-pressed="<?= $active ? 'true' : 'false' ?>">
                         <?= e($modeLabel) ?>

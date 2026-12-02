@@ -20,6 +20,7 @@ $label = $labels[$catalogType];
 $pageTitle = $label . ' Management';
 $activePage = $catalogType;
 $pageScripts = ['/assets/js/catalog.js'];
+$pageStyles = ['/assets/css/catalog.css'];
 $isClass = $catalogType === 'classes';
 $nameLength = $catalogType === 'subjects' ? 120 : 100;
 
@@ -27,7 +28,7 @@ require __DIR__ . '/../includes/header.php';
 require __DIR__ . '/../includes/sidebar.php';
 ?>
 
-<link rel="stylesheet" href="<?= e(url('/assets/css/catalog.css')) ?>">
+
 
 <section id="catalog-page" data-type="<?= e($catalogType) ?>"
          data-label="<?= e($label) ?>">
@@ -36,7 +37,7 @@ require __DIR__ . '/../includes/sidebar.php';
             <h2 class="h4 mb-1"><?= e($pageTitle) ?></h2>
             <p class="text-muted mb-0">View and manage <?= e($catalogType) ?>.</p>
         </div>
-        <button type="button" id="catalog-refresh" class="btn btn-outline-primary">
+        <button type="button" id="catalog-refresh" class="btn btn-outline-secondary">
             Refresh Data
         </button>
     </div>

@@ -12,6 +12,7 @@ $flash = $_SESSION['grade_flash'] ?? null;
 unset($_SESSION['grade_flash']);
 
 $pageTitle = 'Grade Management';
+$pageStyles = ['/assets/css/grades.css'];
 $activePage = 'grades';
 
 $method = $_GET['method'] ?? 'ajax';
@@ -50,7 +51,7 @@ require __DIR__ . '/../includes/header.php';
 require __DIR__ . '/../includes/sidebar.php';
 ?>
 
-<link rel="stylesheet" href="<?= e(url('/assets/css/grades.css')) ?>">
+
 
 <?php if ($flash !== null): ?>
 
@@ -448,8 +449,8 @@ function gradePageUrl(array $filters, int $page): string
                             <td>
                                 <span class="badge
                                     <?= $grade['status'] === 'Passed'
-                                        ? 'text-bg-success'
-                                        : 'text-bg-danger' ?>">
+                                        ? 'badge-passed'
+                                        : 'badge-failed' ?>">
 
                                     <?= e($grade['status']) ?>
 
@@ -523,14 +524,14 @@ function gradePageUrl(array $filters, int $page): string
 
             <?php if ($page > 1): ?>
 
-                <a class="btn btn-outline-primary"
+                <a class="btn btn-outline-primary btn-sm"
                    href="<?= e(gradePageUrl($filters, $page - 1)) ?>">
                     Previous
                 </a>
 
             <?php else: ?>
 
-                <button class="btn btn-outline-secondary"
+                <button class="btn btn-outline-secondary btn-sm"
                         disabled>
                     Previous
                 </button>
@@ -539,14 +540,14 @@ function gradePageUrl(array $filters, int $page): string
 
             <?php if ($page < $totalPages): ?>
 
-                <a class="btn btn-outline-primary"
+                <a class="btn btn-outline-primary btn-sm"
                    href="<?= e(gradePageUrl($filters, $page + 1)) ?>">
                     Next
                 </a>
 
             <?php else: ?>
 
-                <button class="btn btn-outline-secondary"
+                <button class="btn btn-outline-secondary btn-sm"
                         disabled>
                     Next
                 </button>

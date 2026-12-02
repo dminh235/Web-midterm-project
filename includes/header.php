@@ -15,8 +15,11 @@ $token = csrfToken();
     <meta name="app-base-url" content="<?= e(BASE_URL) ?>">
     <meta name="csrf-token" content="<?= e($token) ?>">
     <title><?= e($pageTitle) ?> - EduSync</title>
-    <link rel="stylesheet" href="<?= e(url('/assets/vendor/bootstrap/bootstrap.min.css')) ?>">
-    <link rel="stylesheet" href="<?= e(url('/assets/css/style.css')) ?>">
+    <link rel="stylesheet" href="<?= e(assetUrl('/assets/vendor/bootstrap/bootstrap.min.css')) ?>">
+    <link rel="stylesheet" href="<?= e(assetUrl('/assets/css/style.css')) ?>">
+    <?php foreach (($pageStyles ?? []) as $stylePath): ?>
+        <link rel="stylesheet" href="<?= e(assetUrl($stylePath)) ?>">
+    <?php endforeach; ?>
 </head>
 <body>
 <div class="edu-shell d-flex min-vh-100">

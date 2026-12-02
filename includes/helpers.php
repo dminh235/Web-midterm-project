@@ -10,6 +10,13 @@ function url(string $path): string
     return BASE_URL . '/' . ltrim($path, '/');
 }
 
+function assetUrl(string $path): string
+{
+    $file = __DIR__ . '/../' . ltrim($path, '/');
+    $modified = is_file($file) ? filemtime($file) : false;
+    return url($path) . ($modified === false ? '' : '?rev=' . $modified);
+}
+
 function e(?string $value): string
 {
     return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');

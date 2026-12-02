@@ -156,8 +156,8 @@
                     'span',
                     grade.status,
                     grade.status === 'Passed'
-                        ? 'badge text-bg-success'
-                        : 'badge text-bg-danger'
+                        ? 'badge badge-passed'
+                        : 'badge badge-failed'
                 );
 
                 row.insertCell().appendChild(status);
@@ -261,7 +261,7 @@
                 const button = makeElement(
                     'button',
                     text,
-                    'btn btn-outline-primary'
+                    'btn btn-outline-primary btn-sm'
                 );
 
                 button.type = 'button';

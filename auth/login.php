@@ -54,87 +54,16 @@ $token = csrfToken();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Login - EduSync</title>
-    <link rel="stylesheet" href="<?= e(url('/assets/vendor/bootstrap/bootstrap.min.css')) ?>">
-    <style>
-        body {
-            background-color: #F5F7FA;
-            color: #172B4D;
-            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin: 0;
-            padding: 1rem;
-        }
-        .login-card {
-            background: #FFFFFF;
-            border: 1px solid #DCE3EB;
-            border-top: 4px solid #005BAA;
-            border-radius: 8px;
-            box-shadow: 0 4px 16px rgba(23, 43, 77, 0.08);
-            width: 100%;
-            max-width: 400px;
-            padding: 2rem;
-        }
-        .brand-title {
-            color: #005BAA;
-            font-weight: 700;
-            font-size: 1.5rem;
-            margin-bottom: 0.25rem;
-        }
-        .brand-accent {
-            color: #D71920;
-        }
-        .form-group {
-            margin-bottom: 1rem;
-        }
-        .form-label {
-            display: block;
-            font-weight: 600;
-            margin-bottom: 0.35rem;
-            font-size: 0.9rem;
-        }
-        .form-control {
-            width: 100%;
-            padding: 0.55rem 0.75rem;
-            border: 1px solid #DCE3EB;
-            border-radius: 6px;
-            box-sizing: border-box;
-            font-size: 0.95rem;
-        }
-        .btn-primary-edu {
-            width: 100%;
-            background-color: #005BAA;
-            border: none;
-            color: #FFFFFF;
-            padding: 0.65rem 1rem;
-            font-weight: 600;
-            border-radius: 6px;
-            cursor: pointer;
-            font-size: 0.95rem;
-        }
-        .btn-primary-edu:hover {
-            background-color: #003870;
-        }
-        .alert-danger-edu {
-            background-color: #FEF3F2;
-            border: 1px solid #FECDCA;
-            color: #B42318;
-            padding: 0.65rem 0.85rem;
-            border-radius: 6px;
-            margin-bottom: 1rem;
-            font-size: 0.9rem;
-        }
-    </style>
+    <link rel="stylesheet" href="<?= e(assetUrl('/assets/vendor/bootstrap/bootstrap.min.css')) ?>">
+    <link rel="stylesheet" href="<?= e(assetUrl('/assets/css/style.css')) ?>">
 </head>
-<body>
-    <div class="login-card">
-        <div class="brand-title">Edu<span class="brand-accent">Sync</span></div>
-        <p class="text-muted mb-4" style="color: #526276; font-size: 0.9rem; margin-top: 0;">Student Management System — Admin Sign In</p>
+<body class="edu-login">
+    <div class="card edu-login-card shadow-sm p-4">
+        <div class="fs-4 fw-bold text-primary mb-1">Edu<span class="edu-brand-accent">Sync</span></div>
+        <p class="text-muted small mb-4">Student Management System — Admin Sign In</p>
 
         <?php if ($error !== ''): ?>
-            <div class="alert alert-danger alert-danger-edu" role="alert"><?= e($error) ?></div>
+            <div class="alert alert-danger" role="alert"><?= e($error) ?></div>
         <?php endif; ?>
 
         <form method="POST" action="<?= e(url('/auth/login.php')) ?>" autocomplete="off">
@@ -150,7 +79,7 @@ $token = csrfToken();
                 <input type="password" class="form-control" id="password" name="password" required>
             </div>
 
-            <button type="submit" class="btn btn-primary btn-primary-edu">Sign In</button>
+            <button type="submit" class="btn btn-primary w-100">Sign In</button>
         </form>
     </div>
 </body>

@@ -1,16 +1,15 @@
 <?php
 declare(strict_types=1);
 
-const STUDENT_ALLOWED_PAGE_SIZES = [10, 25, 50, 100];
+require_once __DIR__ . '/version_service.php';
+
+const STUDENT_ALLOWED_PAGE_SIZES = [10, 20, 50, 100];
 
 const STUDENT_SORT_COLUMNS = [
     'student_id' => 's.student_id',
     'full_name'  => 's.full_name',
-    'email'      => 's.email',
     'class_code' => 'c.class_code',
     'major_code' => 'm.major_code',
-    'gpa'        => 'gpa',
-    'created_at' => 's.created_at',
 ];
 
 function getStudentFilterOptions(PDO $pdo): array
@@ -34,50 +33,72 @@ function getStudentFilterOptions(PDO $pdo): array
     ];
 }
 
+function studentQueryInt(array $input, string $key, ?int $default = null): ?int
+{
+    $value = $input[$key] ?? $default;
+    if ($default === null && ($value === null || $value === '')) return null;
+    if ((!is_int($value) && !is_string($value)) ||
+        ($number = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])) === false) {
+        throw new InvalidArgumentException('Invalid ' . $key, 400);
+    }
+    return $number;
+}
+
 function normalizeStudentFilters(array $input): array
 {
-    $search = trim((string) ($input['search'] ?? ''));
-    if (mb_strlen($search) > 100) {
-        $search = mb_substr($search, 0, 100);
+    $search = $input['search'] ?? '';
+    if (!is_string($search) || !preg_match('/\A.{0,120}\z/us', trim($search))) {
+        throw new InvalidArgumentException('Invalid search.', 400);
     }
-
-    $rawMajorId = (string) ($input['major_id'] ?? '');
-    $majorId = (ctype_digit($rawMajorId) && (int) $rawMajorId > 0) ? (int) $rawMajorId : null;
-
-    $rawClassId = (string) ($input['class_id'] ?? '');
-    $classId = (ctype_digit($rawClassId) && (int) $rawClassId > 0) ? (int) $rawClassId : null;
-
-    $rawSort = (string) ($input['sort'] ?? 'student_id');
-    $sort = array_key_exists($rawSort, STUDENT_SORT_COLUMNS) ? $rawSort : 'student_id';
-
-    $rawOrder = strtolower((string) ($input['order'] ?? 'asc'));
-    $order = ($rawOrder === 'desc') ? 'desc' : 'asc';
-
-    $rawPage = (string) ($input['page'] ?? '1');
-    $page = (ctype_digit($rawPage) && (int) $rawPage >= 1) ? (int) $rawPage : 1;
-
-    $rawPageSize = (string) ($input['page_size'] ?? '10');
-    $pageSize = (ctype_digit($rawPageSize) && in_array((int) $rawPageSize, STUDENT_ALLOWED_PAGE_SIZES, true))
-        ? (int) $rawPageSize
-        : 10;
-
+    $sort = $input['sort'] ?? 'student_id';
+    $order = $input['order'] ?? 'asc';
+    $size = studentQueryInt($input, 'page_size', 20);
+    if (!is_string($sort) || !isset(STUDENT_SORT_COLUMNS[$sort]) ||
+        !in_array($order, ['asc', 'desc'], true) ||
+        !in_array($size, STUDENT_ALLOWED_PAGE_SIZES, true)) {
+        throw new InvalidArgumentException('Invalid sort, order or page size.', 400);
+    }
     return [
-        'search'    => $search,
-        'major_id'  => $majorId,
-        'class_id'  => $classId,
-        'sort'      => $sort,
-        'order'     => $order,
-        'page'      => $page,
-        'page_size' => $pageSize,
+        'search' => trim($search),
+        'major_id' => studentQueryInt($input, 'major_id'),
+        'class_id' => studentQueryInt($input, 'class_id'),
+        'sort' => $sort, 'order' => $order,
+        'page' => studentQueryInt($input, 'page', 1), 'page_size' => $size,
     ];
 }
 
-function escapeLikePattern(string $value): string
+// Version, rows, count and optional options share a repeatable-read snapshot.
+function studentSnapshot(PDO $pdo, callable $read): mixed
 {
-    return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value);
+    $owns = !$pdo->inTransaction();
+    if ($owns) {
+        $pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $pdo->beginTransaction();
+    }
+    try {
+        $result = $read();
+        if ($owns) $pdo->commit();
+        return $result;
+    } catch (Throwable $e) {
+        if ($owns && $pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
 }
 
 function listStudents(PDO $pdo, array $rawFilters = []): array
+{
+    return studentSnapshot($pdo, function () use ($pdo, $rawFilters) {
+        $version = currentVersion($pdo);
+        $result = queryStudentRows($pdo, $rawFilters);
+        $result['version'] = $version;
+        if (($rawFilters['include_options'] ?? '') === '1') {
+            $result['options'] = getStudentFilterOptions($pdo);
+        }
+        return $result;
+    });
+}
+
+function queryStudentRows(PDO $pdo, array $rawFilters = []): array
 {
     $filters = normalizeStudentFilters($rawFilters);
 
@@ -85,9 +106,8 @@ function listStudents(PDO $pdo, array $rawFilters = []): array
     $params = [];
 
     if ($filters['search'] !== '') {
-        $pattern = '%' . escapeLikePattern($filters['search']) . '%';
-        $conditions[] = '(s.student_id LIKE ? OR s.full_name LIKE ? OR s.email LIKE ?)';
-        $params[] = $pattern;
+        $pattern = '%' . strtr($filters['search'], ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        $conditions[] = "(s.student_id LIKE ? ESCAPE '!' OR s.full_name LIKE ? ESCAPE '!')";
         $params[] = $pattern;
         $params[] = $pattern;
     }
@@ -114,8 +134,8 @@ function listStudents(PDO $pdo, array $rawFilters = []): array
     $totalItems = (int) $countStmt->fetchColumn();
 
     $pageSize = $filters['page_size'];
-    $totalPages = max(1, (int) ceil($totalItems / $pageSize));
-    $page = min($filters['page'], $totalPages);
+    $totalPages = (int) ceil($totalItems / $pageSize);
+    $page = min($filters['page'], max(1, $totalPages));
     $filters['page'] = $page;
     $offset = ($page - 1) * $pageSize;
 
@@ -134,26 +154,11 @@ function listStudents(PDO $pdo, array $rawFilters = []): array
                     c.class_name,
                     m.major_id,
                     m.major_code,
-                    m.major_name,
-                    ROUND(AVG(g.score), 2) AS gpa,
-                    COUNT(g.subject_id) AS subject_count
+                    m.major_name
                 FROM students s
                 INNER JOIN classes c ON c.class_id = s.class_id
                 INNER JOIN majors m ON m.major_id = c.major_id
-                LEFT JOIN grades g ON g.student_id = s.student_id
                 {$whereSql}
-                GROUP BY
-                    s.student_id,
-                    s.full_name,
-                    s.email,
-                    s.class_id,
-                    s.created_at,
-                    s.updated_at,
-                    c.class_code,
-                    c.class_name,
-                    m.major_id,
-                    m.major_code,
-                    m.major_name
                 ORDER BY {$sortExpr} {$direction}{$tieBreaker}
                 LIMIT ? OFFSET ?";
 
@@ -174,13 +179,11 @@ function listStudents(PDO $pdo, array $rawFilters = []): array
     foreach ($rows as &$row) {
         $row['class_id'] = (int) $row['class_id'];
         $row['major_id'] = (int) $row['major_id'];
-        $row['subject_count'] = (int) $row['subject_count'];
-        $row['gpa'] = ($row['gpa'] !== null) ? (float) $row['gpa'] : null;
     }
     unset($row);
 
     return [
-        'items'      => $rows,
+        'data'       => $rows,
         'pagination' => [
             'page'        => $page,
             'page_size'   => $pageSize,
@@ -191,7 +194,7 @@ function listStudents(PDO $pdo, array $rawFilters = []): array
     ];
 }
 
-function findStudentById(PDO $pdo, string $studentId): ?array
+function getStudent(PDO $pdo, string $studentId): ?array
 {
     $stmt = $pdo->prepare(
         'SELECT
@@ -205,26 +208,11 @@ function findStudentById(PDO $pdo, string $studentId): ?array
             c.class_name,
             m.major_id,
             m.major_code,
-            m.major_name,
-            ROUND(AVG(g.score), 2) AS gpa,
-            COUNT(g.subject_id) AS subject_count
+            m.major_name
          FROM students s
          INNER JOIN classes c ON c.class_id = s.class_id
          INNER JOIN majors m ON m.major_id = c.major_id
-         LEFT JOIN grades g ON g.student_id = s.student_id
-         WHERE s.student_id = ?
-         GROUP BY
-            s.student_id,
-            s.full_name,
-            s.email,
-            s.class_id,
-            s.created_at,
-            s.updated_at,
-            c.class_code,
-            c.class_name,
-            m.major_id,
-            m.major_code,
-            m.major_name'
+         WHERE s.student_id = ?'
     );
     $stmt->execute([strtoupper(trim($studentId))]);
     $row = $stmt->fetch();
@@ -235,204 +223,83 @@ function findStudentById(PDO $pdo, string $studentId): ?array
 
     $row['class_id'] = (int) $row['class_id'];
     $row['major_id'] = (int) $row['major_id'];
-    $row['subject_count'] = (int) $row['subject_count'];
-    $row['gpa'] = ($row['gpa'] !== null) ? (float) $row['gpa'] : null;
 
     return $row;
 }
 
-function validateStudentPayload(array $input, bool $isCreate = true): array
+function studentId(mixed $value): string
 {
-    $errors = [];
-
-    $studentId = strtoupper(trim((string) ($input['student_id'] ?? '')));
-    if ($isCreate) {
-        if ($studentId === '') {
-            $errors['student_id'] = 'Student ID is required.';
-        } elseif (!preg_match('/^[A-Z0-9_-]{3,20}$/', $studentId)) {
-            $errors['student_id'] = 'Student ID must be 3–20 characters (letters, numbers, _ or -).';
-        }
+    if (!is_string($value) || !preg_match('/\A[A-Z0-9_-]{1,20}\z/', strtoupper(trim($value)))) {
+        throw new DomainException('Invalid student ID.', 422);
     }
-
-    $fullName = trim((string) ($input['full_name'] ?? ''));
-    if ($fullName === '') {
-        $errors['full_name'] = 'Full name is required.';
-    } elseif (mb_strlen($fullName) < 2 || mb_strlen($fullName) > 100) {
-        $errors['full_name'] = 'Full name must be between 2 and 100 characters.';
-    }
-
-    $email = strtolower(trim((string) ($input['email'] ?? '')));
-    if ($email === '') {
-        $errors['email'] = 'Email is required.';
-    } elseif (mb_strlen($email) > 100 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-        $errors['email'] = 'Please enter a valid email address.';
-    }
-
-    $rawClassId = (string) ($input['class_id'] ?? '');
-    $classId = (ctype_digit($rawClassId) && (int) $rawClassId > 0) ? (int) $rawClassId : 0;
-    if ($classId <= 0) {
-        $errors['class_id'] = 'Please select a valid class.';
-    }
-
-    return [
-        'valid'  => empty($errors),
-        'errors' => $errors,
-        'data'   => [
-            'student_id' => $studentId,
-            'full_name'  => $fullName,
-            'email'      => $email,
-            'class_id'   => $classId,
-        ],
-    ];
+    return strtoupper(trim($value));
 }
 
-function createStudent(PDO $pdo, array $input): array
+function studentWriteError(Throwable $error): never
 {
-    $validation = validateStudentPayload($input, true);
-    if (!$validation['valid']) {
-        throw new InvalidArgumentException(implode(' ', array_values($validation['errors'])));
+    if ($error instanceof PDOException) {
+        $driverCode = (int) ($error->errorInfo[1] ?? 0);
+        if ($driverCode === 1062) throw new DomainException('Student ID or email already exists.', 409);
+        if ($driverCode === 1452) throw new DomainException('Selected class does not exist.', 422);
     }
-
-    $data = $validation['data'];
-
-    $classCheck = $pdo->prepare('SELECT COUNT(*) FROM classes WHERE class_id = ?');
-    $classCheck->execute([$data['class_id']]);
-    if ((int) $classCheck->fetchColumn() === 0) {
-        throw new InvalidArgumentException('Selected class does not exist.');
-    }
-
-    $idCheck = $pdo->prepare('SELECT COUNT(*) FROM students WHERE student_id = ?');
-    $idCheck->execute([$data['student_id']]);
-    if ((int) $idCheck->fetchColumn() > 0) {
-        throw new InvalidArgumentException("Student ID '{$data['student_id']}' already exists.");
-    }
-
-    $emailCheck = $pdo->prepare('SELECT COUNT(*) FROM students WHERE email = ?');
-    $emailCheck->execute([$data['email']]);
-    if ((int) $emailCheck->fetchColumn() > 0) {
-        throw new InvalidArgumentException("Email '{$data['email']}' is already assigned to another student.");
-    }
-
-    $pdo->beginTransaction();
-    try {
-        $stmt = $pdo->prepare(
-            'INSERT INTO students (student_id, full_name, email, class_id)
-             VALUES (?, ?, ?, ?)'
-        );
-        $stmt->execute([
-            $data['student_id'],
-            $data['full_name'],
-            $data['email'],
-            $data['class_id'],
-        ]);
-
-        bumpVersion($pdo);
-        $pdo->commit();
-    } catch (Throwable $e) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
-        throw $e;
-    }
-
-    $created = findStudentById($pdo, $data['student_id']);
-    if ($created === null) {
-        throw new RuntimeException('Failed to load newly created student.');
-    }
-
-    return $created;
+    throw $error;
 }
 
-function updateStudent(PDO $pdo, string $studentId, array $input): array
+function saveStudent(PDO $pdo, string $action, array $input): array
 {
-    $normalizedId = strtoupper(trim($studentId));
-    if ($normalizedId === '') {
-        throw new InvalidArgumentException('Student ID is required.');
+    if (!in_array($action, ['create', 'update'], true)) throw new DomainException('Invalid action.', 422);
+    $id = studentId($input['student_id'] ?? null);
+    $name = $input['full_name'] ?? null;
+    $email = $input['email'] ?? null;
+    $rawClass = $input['class_id'] ?? null;
+    if (!is_string($name) || !preg_match('/\A.{1,120}\z/us', trim($name))) {
+        throw new DomainException('Full name must contain 1–120 characters.', 422);
     }
-
-    $existing = findStudentById($pdo, $normalizedId);
-    if ($existing === null) {
-        throw new RuntimeException("Student '{$normalizedId}' was not found.");
+    if (!is_string($email) || strlen(trim($email)) > 150 || !filter_var(trim($email), FILTER_VALIDATE_EMAIL)) {
+        throw new DomainException('Invalid email.', 422);
     }
-
-    $validation = validateStudentPayload($input, false);
-    if (!$validation['valid']) {
-        throw new InvalidArgumentException(implode(' ', array_values($validation['errors'])));
+    if ((!is_int($rawClass) && !is_string($rawClass)) ||
+        ($classId = filter_var($rawClass, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 4294967295]])) === false) {
+        throw new DomainException('Invalid class.', 422);
     }
-
-    $data = $validation['data'];
-
-    $classCheck = $pdo->prepare('SELECT COUNT(*) FROM classes WHERE class_id = ?');
-    $classCheck->execute([$data['class_id']]);
-    if ((int) $classCheck->fetchColumn() === 0) {
-        throw new InvalidArgumentException('Selected class does not exist.');
-    }
-
-    $emailCheck = $pdo->prepare('SELECT COUNT(*) FROM students WHERE email = ? AND student_id <> ?');
-    $emailCheck->execute([$data['email'], $normalizedId]);
-    if ((int) $emailCheck->fetchColumn() > 0) {
-        throw new InvalidArgumentException("Email '{$data['email']}' is already assigned to another student.");
-    }
-
+    $name = trim($name);
+    $email = strtolower(trim($email));
     $pdo->beginTransaction();
     try {
-        $stmt = $pdo->prepare(
-            'UPDATE students
-             SET full_name = ?, email = ?, class_id = ?
-             WHERE student_id = ?'
-        );
-        $stmt->execute([
-            $data['full_name'],
-            $data['email'],
-            $data['class_id'],
-            $normalizedId,
-        ]);
-
-        bumpVersion($pdo);
-        $pdo->commit();
-    } catch (Throwable $e) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
+        if ($action === 'create') {
+            $stmt = $pdo->prepare('INSERT INTO students (student_id, full_name, email, class_id) VALUES (?, ?, ?, ?)');
+            $stmt->execute([$id, $name, $email, $classId]);
+        } else {
+            $lock = $pdo->prepare('SELECT student_id FROM students WHERE student_id = ? FOR UPDATE');
+            $lock->execute([$id]);
+            if ($lock->fetchColumn() === false) throw new DomainException('Student not found.', 404);
+            $stmt = $pdo->prepare('UPDATE students SET full_name = ?, email = ?, class_id = ? WHERE student_id = ?');
+            $stmt->execute([$name, $email, $classId, $id]);
         }
-        throw $e;
+        bumpVersion($pdo);
+        $saved = getStudent($pdo, $id);
+        if ($saved === null) throw new RuntimeException('Saved student not found.');
+        $pdo->commit();
+        return $saved;
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        studentWriteError($error);
     }
-
-    $updated = findStudentById($pdo, $normalizedId);
-    if ($updated === null) {
-        throw new RuntimeException('Failed to load updated student.');
-    }
-
-    return $updated;
 }
 
-function deleteStudent(PDO $pdo, string $studentId): bool
+function deleteStudent(PDO $pdo, string $studentId): void
 {
-    $normalizedId = strtoupper(trim($studentId));
-    if ($normalizedId === '') {
-        throw new InvalidArgumentException('Student ID is required.');
-    }
-
-    $existing = findStudentById($pdo, $normalizedId);
-    if ($existing === null) {
-        throw new RuntimeException("Student '{$normalizedId}' was not found.");
-    }
-
+    $id = studentId($studentId);
     $pdo->beginTransaction();
     try {
-        $delGrades = $pdo->prepare('DELETE FROM grades WHERE student_id = ?');
-        $delGrades->execute([$normalizedId]);
-
-        $delStudent = $pdo->prepare('DELETE FROM students WHERE student_id = ?');
-        $delStudent->execute([$normalizedId]);
-
+        // Foreign key ON DELETE CASCADE removes associated grade rows.
+        $stmt = $pdo->prepare('DELETE FROM students WHERE student_id = ?');
+        $stmt->execute([$id]);
+        if ($stmt->rowCount() !== 1) throw new DomainException('Student not found.', 404);
         bumpVersion($pdo);
         $pdo->commit();
-    } catch (Throwable $e) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
-        throw $e;
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        studentWriteError($error);
     }
-
-    return true;
 }
