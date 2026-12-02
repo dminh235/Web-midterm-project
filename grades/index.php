@@ -14,6 +14,14 @@ unset($_SESSION['grade_flash']);
 $pageTitle = 'Grade Management';
 $activePage = 'grades';
 
+$method = $_GET['method'] ?? 'ajax';
+
+if (!in_array($method, ['reload', 'ajax', 'polling'], true)) {
+    $method = 'ajax';
+}
+
+$pageScripts = ['/assets/js/grades.js'];
+
 $error = null;
 
 try {
@@ -87,7 +95,7 @@ $filters = [
     'sort' => $sort,
     'order' => $order,
     'page_size' => $pageSize,
-    'method' => 'reload'
+    'method' => $method
 ];
 
 $returnQuery = http_build_query(
@@ -117,14 +125,13 @@ function gradePageUrl(array $filters, int $page): string
         </p>
     </div>
 
-    <a href="<?= e(gradePageUrl($filters, $page)) ?>"
-       class="btn btn-outline-primary">
-        Refresh Data
-    </a>
 </div>
 
-<div class="alert alert-light border">
-    Communication Mode: <strong>Full-Page Reload</strong>
+<?php require __DIR__ . '/../includes/mode_switch.php'; ?>
+
+<div id="grades-message"
+     class="alert d-none"
+     role="status">
 </div>
 
 
@@ -205,22 +212,22 @@ function gradePageUrl(array $filters, int $page): string
     <div class="card-body">
 
         <form method="GET"
-              id="grade-filter"
+              id="grades-form"
               action="<?= e(url('/grades/index.php')) ?>">
 
-            <input type="hidden" name="method" value="reload">
+            <input type="hidden" name="method" value="<?= e($method) ?>">
             <input type="hidden" name="page" value="1">
 
             <div class="row g-3">
 
                 <div class="col-md-6 col-lg-3">
-                    <label for="search" class="form-label">
+                    <label for="grades-search" class="form-label">
                         Search
                     </label>
 
                     <input type="text"
                            class="form-control"
-                           id="search"
+                           id="grades-search"
                            name="search"
                            maxlength="120"
                            placeholder="Student ID or name"
@@ -363,9 +370,9 @@ function gradePageUrl(array $filters, int $page): string
                             class="btn btn-primary">
                         Search
                     </button>
-
-                    <a href="<?= e(url('/grades/index.php?method=reload')) ?>"
-                       class="btn btn-outline-secondary">
+                    <a id="grades-reset"
+                        href="<?= e(url('/grades/index.php?method=' . $method)) ?>"
+                        class="btn btn-outline-secondary">
                         Reset
                     </a>
                 </div>
@@ -376,7 +383,8 @@ function gradePageUrl(array $filters, int $page): string
 </div>
 
 <div class="card shadow-sm"
-     id="grade-list"
+     id="grades-page"
+     data-page="<?= $page ?>"
      data-version="<?= e($result['version']) ?>">
 
     <div class="card-header bg-white">
@@ -403,7 +411,7 @@ function gradePageUrl(array $filters, int $page): string
                 </tr>
             </thead>
 
-            <tbody id="grade-table-body">
+            <tbody id="grades-table-body">
 
                 <?php if (empty($grades)): ?>
 
@@ -497,7 +505,7 @@ function gradePageUrl(array $filters, int $page): string
     <div class="card-footer bg-white
                 d-flex flex-wrap justify-content-between
                 align-items-center gap-2"
-         id="grade-pagination">
+         id="grades-pagination">
 
         <span class="text-muted">
             Page <?= $page ?> of <?= max(1, $totalPages) ?>
