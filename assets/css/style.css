@@ -1,0 +1,115 @@
+:root {
+    --edu-primary: #005BAA;
+    --edu-primary-dark: #003870;
+    --edu-accent: #D71920;
+    --edu-bg: #F5F7FA;
+    --edu-surface: #FFFFFF;
+    --edu-text: #172B4D;
+    --edu-muted: #526276;
+    --edu-border: #DCE3EB;
+    --edu-success: #198754;
+    --edu-danger: #B42318;
+}
+
+body {
+    background-color: var(--edu-bg);
+    color: var(--edu-text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.edu-sidebar {
+    width: 240px;
+    flex-shrink: 0;
+    background-color: var(--edu-primary-dark);
+}
+
+@media (max-width: 991.98px) {
+    .edu-sidebar {
+        width: 260px;
+    }
+}
+
+.edu-brand-accent {
+    color: var(--edu-accent);
+}
+
+.edu-nav-link {
+    color: rgba(255, 255, 255, 0.85);
+    border-radius: 6px;
+    padding: 0.55rem 0.85rem;
+    font-weight: 500;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.edu-nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #FFFFFF;
+}
+
+.edu-nav-link.active {
+    background-color: var(--edu-primary);
+    color: #FFFFFF;
+    border-left: 4px solid var(--edu-accent);
+    padding-left: calc(0.85rem - 4px);
+}
+
+.edu-topbar {
+    border-color: var(--edu-border) !important;
+    min-height: 56px;
+}
+
+.card {
+    background-color: var(--edu-surface);
+    border-color: var(--edu-border);
+}
+
+.btn-edu-primary {
+    background-color: var(--edu-primary);
+    border-color: var(--edu-primary);
+    color: #FFFFFF;
+}
+
+.btn-edu-primary:hover,
+.btn-edu-primary:focus {
+    background-color: var(--edu-primary-dark);
+    border-color: var(--edu-primary-dark);
+    color: #FFFFFF;
+}
+
+.badge-passed {
+    background-color: #E8F5E9;
+    color: var(--edu-success);
+    border: 1px solid #B7DFB9;
+    font-weight: 600;
+}
+
+.badge-failed {
+    background-color: #FEF3F2;
+    color: var(--edu-danger);
+    border: 1px solid #FECDCA;
+    font-weight: 600;
+}
+
+.edu-status-idle {
+    background-color: #E9EEF5;
+    color: var(--edu-muted);
+    font-weight: 600;
+}
+
+.edu-status-waiting {
+    background-color: #E6F0FA;
+    color: var(--edu-primary);
+    font-weight: 600;
+}
+
+.edu-status-success {
+    background-color: #E8F5E9;
+    color: var(--edu-success);
+    font-weight: 600;
+}
+
+.edu-status-error {
+    background-color: #FEF3F2;
+    color: var(--edu-danger);
+    font-weight: 600;
+}
