@@ -50,6 +50,8 @@ require __DIR__ . '/../includes/header.php';
 require __DIR__ . '/../includes/sidebar.php';
 ?>
 
+<link rel="stylesheet" href="<?= e(url('/assets/css/grades.css')) ?>">
+
 <?php if ($flash !== null): ?>
 
     <div class="alert <?= $flash['success']
@@ -157,9 +159,10 @@ function gradePageUrl(array $filters, int $page): string
             <div class="row g-3 align-items-end">
 
                 <div class="col-md-4">
-                    <label class="form-label">Student ID</label>
+                    <label for="grade-add-student" class="form-label">Student ID</label>
 
                     <input type="text"
+                           id="grade-add-student"
                            name="student_id"
                            class="form-control"
                            maxlength="20"
@@ -167,9 +170,10 @@ function gradePageUrl(array $filters, int $page): string
                 </div>
 
                 <div class="col-md-4">
-                    <label class="form-label">Subject</label>
+                    <label for="grade-add-subject" class="form-label">Subject</label>
 
-                    <select name="subject_id"
+                    <select id="grade-add-subject"
+                           name="subject_id"
                             class="form-select"
                             required>
 
@@ -187,9 +191,10 @@ function gradePageUrl(array $filters, int $page): string
                 </div>
 
                 <div class="col-md-2">
-                    <label class="form-label">Score</label>
+                    <label for="grade-add-score" class="form-label">Score</label>
 
                     <input type="number"
+                           id="grade-add-score"
                            name="score"
                            class="form-control"
                            min="0"
@@ -266,7 +271,7 @@ function gradePageUrl(array $filters, int $page): string
                                 name="<?= e($key) ?>">
 
                             <option value="">
-                                All <?= e($label) ?>s
+                                All <?= e($label === 'Class' ? 'Classes' : $label . 's') ?>
                             </option>
 
                             <?php foreach ($items as $item): ?>
@@ -403,14 +408,14 @@ function gradePageUrl(array $filters, int $page): string
 
             <thead class="table-light">
                 <tr>
-                    <th>Student ID</th>
-                    <th>Full Name</th>
-                    <th>Major</th>
-                    <th>Class</th>
-                    <th>Subject</th>
-                    <th>Score</th>
-                    <th>Status</th>
-                    <th>Actions</th>
+                    <th scope="col">Student ID</th>
+                    <th scope="col">Full Name</th>
+                    <th scope="col">Major</th>
+                    <th scope="col">Class</th>
+                    <th scope="col">Subject</th>
+                    <th scope="col">Score</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Actions</th>
                 </tr>
             </thead>
 

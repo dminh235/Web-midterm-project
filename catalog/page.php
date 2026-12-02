@@ -27,6 +27,8 @@ require __DIR__ . '/../includes/header.php';
 require __DIR__ . '/../includes/sidebar.php';
 ?>
 
+<link rel="stylesheet" href="<?= e(url('/assets/css/catalog.css')) ?>">
+
 <section id="catalog-page" data-type="<?= e($catalogType) ?>"
          data-label="<?= e($label) ?>">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -87,10 +89,10 @@ require __DIR__ . '/../includes/sidebar.php';
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
-                        <th>Code</th>
-                        <th>Name</th>
-                        <?php if ($isClass): ?><th>Major</th><?php endif; ?>
-                        <th>Actions</th>
+                        <th scope="col">Code</th>
+                        <th scope="col">Name</th>
+                        <?php if ($isClass): ?><th scope="col">Major</th><?php endif; ?>
+                        <th scope="col">Actions</th>
                     </tr>
                 </thead>
                 <tbody id="catalog-table-body">
