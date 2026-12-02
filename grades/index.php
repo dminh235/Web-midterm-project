@@ -20,7 +20,10 @@ if (!in_array($method, ['reload', 'ajax', 'polling'], true)) {
     $method = 'ajax';
 }
 
-$pageScripts = ['/assets/js/grades.js'];
+$pageScripts = [
+    '/assets/js/polling.js',
+    '/assets/js/grades.js'
+];
 
 $error = null;
 

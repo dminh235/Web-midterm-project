@@ -11,26 +11,12 @@
         const addForm = document.getElementById('add-grade-form');
         const messageBox = document.getElementById('grades-message');
 
-        if (!wrapper || !filterForm) return;
+        if (!app || !wrapper || !filterForm || !tbody || !pagination ||
+            !addForm || !messageBox) return;
 
         const mode = app.getMode();
 
-        // Long Polling will be implemented in B06-B07.
-        const pollingButton = document.querySelector(
-            '[data-mode="polling"]'
-        );
-
-        if (pollingButton) {
-            pollingButton.disabled = true;
-            pollingButton.title = 'Not available yet';
-        }
-
-        if (mode === 'polling') {
-            const url = new URL(location.href);
-            url.searchParams.set('method', 'ajax');
-            location.replace(url.toString());
-            return;
-        }
+        const pollingMode = mode === 'polling';
 
         if (mode === 'reload') {
             document.getElementById('refresh-data')
@@ -42,6 +28,8 @@
         let controller = null;
         let busy = false;
         let leaving = false;
+        let poller = null;
+        let operation = 0;
 
         const queryKeys = [
             'search', 'major_id', 'class_id',
@@ -108,22 +96,48 @@
         }
 
         // Build grade table safely.
-        function renderRows(grades) {
-            tbody.replaceChildren();
+        function renderRows(grades, preserveEdits = false) {
+            const drafts = new Map();
+            let focusedKey = null;
+
+            function rowKey(form) {
+                return JSON.stringify([
+                    form.elements.student_id.value,
+                    form.elements.subject_id.value
+                ]);
+            }
+
+            if (preserveEdits) {
+                tbody.querySelectorAll('.grade-row-form').forEach(form => {
+                    const score = form.elements.score;
+                    const key = rowKey(form);
+
+                    if (score.value !== score.defaultValue) {
+                        drafts.set(key, score.value);
+                    }
+                    if (document.activeElement === score) {
+                        focusedKey = key;
+                    }
+                });
+            }
+
+            const nextBody = document.createElement('tbody');
+            let focusTarget = null;
 
             if (grades.length === 0) {
-                const row = tbody.insertRow();
+                const row = nextBody.insertRow();
                 const cell = row.insertCell();
 
                 cell.colSpan = 8;
                 cell.className = 'text-center text-muted py-4';
                 cell.textContent = 'No grades found.';
+                tbody.replaceChildren(...nextBody.children);
 
                 return;
             }
 
             grades.forEach(grade => {
-                const row = tbody.insertRow();
+                const row = nextBody.insertRow();
 
                 const values = [
                     grade.student_id,
@@ -176,7 +190,16 @@
                 score.max = '10';
                 score.step = '0.01';
                 score.required = true;
-                score.value = Number(grade.score).toFixed(2);
+                score.defaultValue = Number(grade.score).toFixed(2);
+                score.value = score.defaultValue;
+
+                const key = rowKey(form);
+                if (drafts.has(key)) {
+                    score.value = drafts.get(key);
+                }
+                if (key === focusedKey) {
+                    focusTarget = score;
+                }
                 score.className = 'form-control form-control-sm';
                 score.style.width = '85px';
 
@@ -198,8 +221,7 @@
                 remove.formNoValidate = true;
 
                 const deleteUrl = new URL(
-                    form.getAttribute('action'),
-                    window.location.href
+                    form.getAttribute('action'), window.location.href
                 );
 
                 deleteUrl.pathname = deleteUrl.pathname.replace(
@@ -218,6 +240,9 @@
                 form.append(score, update, remove);
                 actions.appendChild(form);
             });
+
+            tbody.replaceChildren(...nextBody.children);
+            if (focusTarget) focusTarget.focus({ preventScroll: true });
         }
 
         // Render page information and navigation.
@@ -341,13 +366,19 @@
         }
 
         // Fetch a new snapshot without reloading the document.
-        async function refreshGrades(query) {
+        async function refreshGrades(query, pollSignal = null) {
+            if (leaving || pollSignal?.aborted) return false;
             cancelRequest();
 
             const request = new AbortController();
             controller = request;
+            const abortRead = () => request.abort();
 
-            app.setConnectionStatus('Updating', 'waiting');
+            if (pollSignal) {
+                pollSignal.addEventListener('abort', abortRead, { once: true });
+            } else {
+                app.setConnectionStatus('Updating', 'waiting');
+            }
 
             try {
                 const nextQuery = { ...query };
@@ -393,7 +424,7 @@
                     }
                 }
 
-                if (controller !== request || leaving) {
+                if (controller !== request || leaving || request.signal.aborted) {
                     return false;
                 }
 
@@ -401,7 +432,7 @@
                     renderCatalogs(catalogs, nextQuery);
                 }
 
-                renderRows(result.data);
+                renderRows(result.data, Boolean(pollSignal));
                 renderPagination(result.pagination);
 
                 wrapper.dataset.version = result.version;
@@ -414,11 +445,15 @@
 
                 applyQuery(snapshot);
                 app.syncQuery(snapshot);
-                app.setConnectionStatus('Idle', 'idle');
+                if (!pollSignal) app.setConnectionStatus('Idle', 'idle');
 
                 return true;
 
             } catch (error) {
+                // A failed poll refresh must be retried, not marked successful.
+                if (pollSignal) throw error;
+                if (error.status === 401) leaving = true;
+
                 if (
                     error.name !== 'AbortError' &&
                     controller === request &&
@@ -433,27 +468,48 @@
                 return false;
 
             } finally {
+                if (pollSignal) {
+                    pollSignal.removeEventListener('abort', abortRead);
+                }
                 if (controller === request) {
                     controller = null;
                 }
             }
         }
 
-        // Live search with a 300 ms debounce.
-        const liveSearch = app.debounce(() => {
-            refreshGrades(readQuery(1));
-        }, 300);
+        function resumePolling() {
+            if (poller && !busy && !leaving) poller.start();
+        }
 
+        // Stop polling and invalidate older user operations.
         function cancelPendingSearch() {
+            operation++;
             liveSearch.cancel();
+            if (poller) poller.stop();
             cancelRequest();
         }
+
+        async function userRefresh(query) {
+            cancelPendingSearch();
+            const token = operation;
+
+            try {
+                await refreshGrades(query);
+            } finally {
+                if (token === operation) resumePolling();
+            }
+        }
+
+        // Live search with a 300 ms debounce.
+        const liveSearch = app.debounce(() => {
+            userRefresh(readQuery(1));
+        }, 300);
 
         document.getElementById('grades-search')
             .addEventListener('input', () => {
                 if (busy || leaving) return;
 
-                cancelRequest();
+                cancelPendingSearch();
                 liveSearch();
             });
 
@@ -462,8 +518,7 @@
 
             if (busy || leaving) return;
 
-            cancelPendingSearch();
-            refreshGrades(readQuery(1));
+            userRefresh(readQuery(1));
         });
 
         filterForm.addEventListener('change', event => {
@@ -472,8 +527,7 @@
                 busy || leaving
             ) return;
 
-            cancelPendingSearch();
-            refreshGrades(readQuery(1));
+            userRefresh(readQuery(1));
         });
 
         document.getElementById('grades-reset')
@@ -496,7 +550,7 @@
                 };
 
                 applyQuery(defaults);
-                refreshGrades(defaults);
+                userRefresh(defaults);
             });
 
         pagination.addEventListener('click', event => {
@@ -516,16 +570,14 @@
 
             if (!Number.isInteger(page) || page < 1) return;
 
-            cancelPendingSearch();
-            refreshGrades({ ...snapshot, page });
+            userRefresh({ ...snapshot, page });
         });
 
         document.getElementById('refresh-data')
             .addEventListener('click', () => {
                 if (busy || leaving) return;
 
-                cancelPendingSearch();
-                refreshGrades(snapshot);
+                userRefresh(readQuery(Number(wrapper.dataset.page) || 1));
             });
 
         function setBusy(value) {
@@ -600,11 +652,14 @@
                     );
 
                 } catch (error) {
-                    showMessage(error.message, false);
-                    app.setConnectionStatus('Error', 'error');
-
+                    if (error.status === 401) leaving = true;
+                    if (!leaving) {
+                        showMessage(error.message, false);
+                        app.setConnectionStatus('Error', 'error');
+                    }
                 } finally {
                     setBusy(false);
+                    resumePolling();
                 }
             }
 
@@ -625,7 +680,30 @@
         window.addEventListener('pageshow', event => {
             if (event.persisted) {
                 leaving = false;
+                resumePolling();
             }
         });
+
+        // Start only in Long Polling mode, using the SSR snapshot version.
+        if (pollingMode) {
+            if (typeof app.createPoller !== 'function') {
+                showMessage('Long Polling script is not available.', false);
+                app.setConnectionStatus('Connection stopped', 'error');
+                return;
+            }
+
+            poller = app.createPoller({
+                getVersion: () => wrapper.dataset.version,
+                refresh: async signal => {
+                    const updated = await refreshGrades(snapshot, signal);
+                    if (!updated && !signal.aborted) {
+                        throw new Error('Unable to refresh grade data.');
+                    }
+                },
+                onStatus: app.setConnectionStatus
+            });
+
+            resumePolling();
+        }
     });
 })();
