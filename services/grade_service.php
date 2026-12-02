@@ -299,3 +299,232 @@ function gradeQueryInt(
 
     return $number;
 }
+
+
+function validateGradeStudentId(mixed $value): string
+{
+    if (!is_string($value)) {
+        throw new DomainException('Invalid student ID.', 422);
+    }
+
+    $value = strtoupper(trim($value));
+
+    if (!preg_match('/\A[A-Z0-9_-]{1,20}\z/', $value)) {
+        throw new DomainException('Invalid student ID.', 422);
+    }
+
+    return $value;
+}
+
+function validateGradeSubjectId(mixed $value): int
+{
+    if (!is_int($value) && !is_string($value)) {
+        throw new DomainException('Invalid subject ID.', 422);
+    }
+
+    $id = filter_var($value, FILTER_VALIDATE_INT, [
+        'options' => [
+            'min_range' => 1,
+            'max_range' => 4294967295
+        ]
+    ]);
+
+    if ($id === false) {
+        throw new DomainException('Invalid subject ID.', 422);
+    }
+
+    return $id;
+}
+
+function validateGradeScore(mixed $value): float
+{
+    if (
+        !is_int($value)
+        && !is_float($value)
+        && !is_string($value)
+    ) {
+        throw new DomainException('Invalid score.', 422);
+    }
+
+    if (is_string($value)) {
+        $value = trim($value);
+
+        if (!preg_match('/\A\d+(?:\.\d{1,2})?\z/', $value)) {
+            throw new DomainException('Invalid score.', 422);
+        }
+    }
+
+    $score = (float) $value;
+
+    if (!is_finite($score) || $score < 0 || $score > 10) {
+        throw new DomainException(
+            'Score must be between 0 and 10.',
+            422
+        );
+    }
+
+    if (round($score, 2) !== $score) {
+        throw new DomainException(
+            'Score must have at most two decimal places.',
+            422
+        );
+    }
+
+    return $score;
+}
+
+
+function saveGrade(
+    PDO $pdo,
+    string $action,
+    array $input
+): array {
+    if (!in_array($action, ['create', 'update'], true)) {
+        throw new DomainException('Invalid action.', 422);
+    }
+
+    $studentId = validateGradeStudentId(
+        $input['student_id'] ?? null
+    );
+
+    $subjectId = validateGradeSubjectId(
+        $input['subject_id'] ?? null
+    );
+
+    $score = validateGradeScore(
+        $input['score'] ?? null
+    );
+
+    $pdo->beginTransaction();
+
+    try {
+        if ($action === 'create') {
+            $statement = $pdo->prepare(
+                'INSERT INTO grades
+                (student_id, subject_id, score)
+                VALUES (?, ?, ?)'
+            );
+
+            $statement->execute([
+                $studentId, $subjectId, $score
+            ]);
+        } else {
+            $statement = $pdo->prepare(
+                'SELECT score FROM grades
+                 WHERE student_id = ?
+                 AND subject_id = ?
+                 FOR UPDATE'
+            );
+
+            $statement->execute([
+                $studentId, $subjectId
+            ]);
+
+            if ($statement->fetchColumn() === false) {
+                throw new DomainException(
+                    'Grade not found.',
+                    404
+                );
+            }
+
+            $statement = $pdo->prepare(
+                'UPDATE grades
+                 SET score = ?
+                 WHERE student_id = ?
+                 AND subject_id = ?'
+            );
+
+            $statement->execute([
+                $score, $studentId, $subjectId
+            ]);
+        }
+
+        bumpVersion($pdo);
+
+        $savedGrade = null;
+
+        foreach (getStudentGrades($pdo, $studentId) as $grade) {
+            if ($grade['subject_id'] === $subjectId) {
+                $savedGrade = $grade;
+                break;
+            }
+        }
+
+        if ($savedGrade === null) {
+            throw new RuntimeException(
+                'Failed to retrieve saved grade.'
+            );
+        }
+
+        $pdo->commit();
+
+        return $savedGrade;
+
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+
+        if ($error instanceof PDOException) {
+            $code = (int) ($error->errorInfo[1] ?? 0);
+
+            if ($code === 1062) {
+                throw new DomainException(
+                    'Grade already exists.',
+                    409
+                );
+            }
+
+            if ($code === 1452) {
+                throw new DomainException(
+                    'Student or subject does not exist.',
+                    422
+                );
+            }
+        }
+
+        throw $error;
+    }
+}
+
+
+function deleteGrade(
+    PDO $pdo,
+    string $studentId,
+    int $subjectId
+): void {
+    $studentId = validateGradeStudentId($studentId);
+    $subjectId = validateGradeSubjectId($subjectId);
+
+    $pdo->beginTransaction();
+
+    try {
+        $statement = $pdo->prepare(
+            'DELETE FROM grades
+             WHERE student_id = ?
+             AND subject_id = ?'
+        );
+
+        $statement->execute([
+            $studentId, $subjectId
+        ]);
+
+        if ($statement->rowCount() !== 1) {
+            throw new DomainException(
+                'Grade not found.',
+                404
+            );
+        }
+
+        bumpVersion($pdo);
+
+        $pdo->commit();
+
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+
+        throw $error;
+    }
+}
