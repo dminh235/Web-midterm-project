@@ -17,18 +17,6 @@ body {
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
-.edu-sidebar {
-    width: 240px;
-    flex-shrink: 0;
-    background-color: var(--edu-primary-dark);
-}
-
-@media (max-width: 991.98px) {
-    .edu-sidebar {
-        width: 260px;
-    }
-}
-
 .edu-brand-accent {
     color: var(--edu-accent);
 }
@@ -113,3 +101,73 @@ body {
     color: var(--edu-danger);
     font-weight: 600;
 }
+
+/* Shared theme and responsive shell. */
+#eduSidebar.edu-sidebar {
+    background-color: var(--edu-primary-dark) !important;
+    color: #fff;
+    --bs-offcanvas-bg: var(--edu-primary-dark);
+    --bs-offcanvas-color: #fff;
+    --bs-offcanvas-width: min(280px, 90vw);
+    width: var(--bs-offcanvas-width);
+}
+.edu-content-wrapper, .edu-main, .edu-main > *, .card-body { min-width: 0; }
+.edu-content-wrapper { flex: 1 1 0%; }
+.edu-main { width: 100%; }
+.edu-sidebar .offcanvas-body { overflow-y: auto; }
+.edu-menu-toggle { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 40px; min-height: 36px; }
+.edu-brand-accent { color: #ff8589; }
+.edu-nav-link:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.btn-primary, .btn-edu-primary {
+    --bs-btn-color: #fff;
+    --bs-btn-bg: var(--edu-primary);
+    --bs-btn-border-color: var(--edu-primary);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--edu-primary-dark);
+    --bs-btn-hover-border-color: var(--edu-primary-dark);
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: var(--edu-primary-dark);
+    --bs-btn-active-border-color: var(--edu-primary-dark);
+    --bs-btn-disabled-color: #fff;
+    --bs-btn-disabled-bg: var(--edu-primary);
+    --bs-btn-disabled-border-color: var(--edu-primary);
+    --bs-btn-focus-shadow-rgb: 0, 91, 170;
+}
+.btn-outline-primary {
+    --bs-btn-color: var(--edu-primary);
+    --bs-btn-border-color: var(--edu-primary);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--edu-primary);
+    --bs-btn-hover-border-color: var(--edu-primary);
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: var(--edu-primary-dark);
+    --bs-btn-active-border-color: var(--edu-primary-dark);
+    --bs-btn-disabled-color: var(--edu-primary);
+    --bs-btn-disabled-border-color: var(--edu-primary);
+    --bs-btn-focus-shadow-rgb: 0, 91, 170;
+}
+.pagination {
+    --bs-pagination-color: var(--edu-primary);
+    --bs-pagination-active-bg: var(--edu-primary);
+    --bs-pagination-active-border-color: var(--edu-primary);
+    --bs-pagination-hover-color: var(--edu-primary-dark);
+    flex-wrap: wrap;
+}
+.edu-main .card-header { border-color: var(--edu-border); }
+.edu-main .table { font-size: .9rem; }
+.edu-main .table th { font-weight: 600; }
+.edu-main .table td { overflow-wrap: anywhere; }
+.edu-main .form-label { font-weight: 600; font-size: .9rem; margin-bottom: .4rem; }
+.edu-main .form-control, .edu-main .form-select { min-width: 0; }
+.edu-main .table .btn { white-space: nowrap; }
+.edu-main .table-responsive { min-width: 0; }
+#mode-switch { max-width: 100%; }
+#connection-status { white-space: normal; }
+@media (max-width: 575.98px) {
+    #mode-switch { display: flex; flex-wrap: wrap; gap: .25rem; }
+    #mode-switch > .btn { margin-left: 0; border-radius: .375rem; flex: 1 1 auto; }
+    .edu-topbar h1 { overflow-wrap: anywhere; }
+}
+.edu-login { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
+.edu-login-card { width: 100%; max-width: 400px; border-top: 4px solid var(--edu-primary); }
+.edu-login .edu-brand-accent { color: var(--edu-accent); }
